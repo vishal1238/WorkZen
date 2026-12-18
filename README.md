@@ -260,12 +260,20 @@ Password for all seeded accounts: `WorkZen@2026`
 
 ## Render Deployment
 
+The included [render.yaml](./render.yaml) deploys the complete demo on Render's free tier:
+
+- `workzen-frontend` — a free static site.
+- `workzen-backend` — a free Node web service, with `/api/health` as its health check.
+- `workzen-db` — a free Render Postgres database.
+
 1. Push the repository to GitHub (`.env` and `node_modules` are excluded via `.gitignore`).
-2. In Render, create a **Blueprint** using [render.yaml](./render.yaml) (or create the `workzen-backend` Web Service and `workzen-frontend` Static Site manually).
-3. Configure production environment variables in Render:
-   - **Backend:** `DATABASE_URL` (Neon connection string), `FRONTEND_URL` (your Render static site URL), `GEMINI_API_KEY`, `GROQ_API_KEY`, `ENABLE_AI_DEMO_FALLBACK=true`.
-   - **Frontend:** `VITE_API_URL=https://<your-backend-service>.onrender.com/api` (then trigger a rebuild so Vite bakes the URL into `dist/`).
-4. In the Render backend shell, run `npm run seed` once to populate demo data.
+2. In Render, select **New → Blueprint**, connect this repository, and use `render.yaml` from the default branch.
+3. Select **Apply**. Render provisions all three services, generates `JWT_SECRET`, connects the database, and wires the frontend/API URLs automatically.
+4. Optionally enter `GEMINI_API_KEY` and/or `GROQ_API_KEY` in the backend environment. Without them, the app uses its built-in demo AI fallback.
+
+On the first deploy the build creates the schema and inserts demo data only if the database is empty. Later deploys preserve existing data. To deliberately reset the demo dataset, run `npm run seed` against the target database; that command deletes existing application data first.
+
+This configuration is intended for a portfolio/demo. Render's free web service sleeps after 15 minutes idle (the first request can take about a minute), and its free Postgres database expires after 30 days. Do not store real employee information on this deployment.
 
 ---
 

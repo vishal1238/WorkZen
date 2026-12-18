@@ -2,15 +2,17 @@ import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
 import { ChatGroq } from '@langchain/groq';
 import { env } from '../../config/env.js';
 
+let geminiDisabledUntil = 0;
+
 /**
- * Invokes Primary LLM (Gemini 2.5 Flash-Lite), falls back to Groq (GPT-OSS 120B),
+ * Invokes Primary LLM (Gemini), falls back to Groq (GPT-OSS 120B),
  * and gracefully falls back to Demo Mode if keys are absent or quota is exceeded.
  */
 export async function invokeLLMWithFallback({ systemPrompt, userPrompt, demoResponder }) {
   const start = Date.now();
 
-  // 1. Primary: Gemini 2.5 Flash-Lite
-  if (env.geminiApiKey) {
+  // 1. Primary: Gemini
+  if (env.geminiApiKey && Date.now() > geminiDisabledUntil) {
     try {
       const gemini = new ChatGoogleGenerativeAI({
         apiKey: env.geminiApiKey,
@@ -30,7 +32,8 @@ export async function invokeLLMWithFallback({ systemPrompt, userPrompt, demoResp
         latencyMs: Date.now() - start,
       };
     } catch (err) {
-      console.warn('[LLM] Gemini primary failed, trying Groq fallback:', err.message);
+      geminiDisabledUntil = Date.now() + 5 * 60 * 1000;
+      console.warn('[LLM] Gemini primary failed (skipping for 5m), trying Groq fallback:', err.message);
     }
   }
 

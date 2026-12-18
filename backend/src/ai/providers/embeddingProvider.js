@@ -29,8 +29,10 @@ export function deterministicEmbedding(text, dims = 64) {
   return vec.map((v) => Number((v / norm).toFixed(6)));
 }
 
+let geminiEmbedDisabledUntil = 0;
+
 export async function embedText(text) {
-  if (env.geminiApiKey) {
+  if (env.geminiApiKey && Date.now() > geminiEmbedDisabledUntil) {
     try {
       const embedder = new GoogleGenerativeAIEmbeddings({
         apiKey: env.geminiApiKey,
@@ -43,7 +45,8 @@ export async function embedText(text) {
         isDemoFallback: false,
       };
     } catch (err) {
-      console.warn('[Embedding] Gemini embedding failed, using deterministic fallback:', err.message);
+      geminiEmbedDisabledUntil = Date.now() + 5 * 60 * 1000;
+      console.warn('[Embedding] Gemini embedding failed (skipping for 5m), using deterministic fallback:', err.message);
     }
   }
   return {

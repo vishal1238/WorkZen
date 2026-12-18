@@ -2,16 +2,20 @@ services:
   - type: web
     name: workzen-backend
     runtime: node
+    plan: free
     rootDir: backend
-    buildCommand: npm install && npx prisma generate && npx prisma db push
+    buildCommand: npm ci && npx prisma generate && npx prisma db push && npm run seed:if-empty
     startCommand: npm start
+    healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
         value: production
       - key: PORT
-        value: 5000
+        value: 10000
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: workzen-db
+          property: connectionString
       - key: JWT_SECRET
         generateValue: true
       - key: GEMINI_API_KEY
@@ -21,18 +25,28 @@ services:
       - key: ENABLE_AI_DEMO_FALLBACK
         value: "true"
       - key: FRONTEND_URL
-        sync: false
+        fromService:
+          name: workzen-frontend
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
 
   - type: web
     name: workzen-frontend
     runtime: static
     rootDir: frontend
-    buildCommand: npm install && npm run build
+    buildCommand: npm ci && VITE_API_URL="$BACKEND_URL/api" npm run build
     staticPublishPath: dist
     envVars:
-      - key: VITE_API_URL
-        sync: false
+      - key: BACKEND_URL
+        fromService:
+          name: workzen-backend
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
     routes:
       - type: rewrite
         source: /*
         destination: /index.html
+
+databases:
+  - name: workzen-db
+    plan: free
