@@ -1,0 +1,36 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-[#F8FAFC] text-slate-900 dark:bg-navy-950 dark:text-slate-100;
+  }
+}
+
+/* Signature curved active sidebar tab inspired by the UI reference */
+.sidebar-active-cutout {
+  position: relative;
+  border-top-left-radius: 9999px;
+  border-bottom-left-radius: 9999px;
+}
+
+.sidebar-active-cutout::before,
+.sidebar-active-cutout::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  width: 20px;
+  height: 20px;
+  pointer-events: none;
+}
+
+.sidebar-active-cutout::before {
+  top: -20px;
+  background: radial-gradient(circle at 0 0, transparent 20px, var(--canvas-bg, #ffffff) 20.5px);
+}
+
+.sidebar-active-cutout::after {
+  bottom: -20px;
+  background: radial-gradient(circle at 0 100%, transparent 20px, var(--canvas-bg, #ffffff) 20.5px);
+}

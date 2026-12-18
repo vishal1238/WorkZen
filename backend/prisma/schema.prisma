@@ -1,0 +1,313 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+}
+
+enum Role {
+  EMPLOYEE
+  HR
+  ADMIN
+}
+
+enum TicketStatus {
+  OPEN
+  IN_REVIEW
+  AWAITING_APPROVAL
+  RESOLVED
+  DUPLICATE
+  CLOSED
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model Organization {
+  id            String         @id @default(cuid())
+  name          String
+  slug          String         @unique
+  industry      String?
+  plan          String         @default("ENTERPRISE")
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  departments   Department[]
+  users         User[]
+  tickets       Ticket[]
+  policies      Policy[]
+  issueClusters IssueCluster[]
+  notifications Notification[]
+  auditLogs     AuditLog[]
+  knowledgeGaps KnowledgeGap[]
+}
+
+model Department {
+  id             String       @id @default(cuid())
+  organizationId String
+  name           String
+  code           String
+  description    String?
+  headEmail      String?
+  createdAt      DateTime     @default(now())
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  users          User[]
+  tickets        Ticket[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId])
+}
+
+model User {
+  id             String       @id @default(cuid())
+  organizationId String
+  departmentId   String?
+  email          String       @unique
+  passwordHash   String
+  fullName       String
+  role           Role         @default(EMPLOYEE)
+  jobTitle       String?
+  location       String?
+  avatarUrl      String?
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  department     Department?    @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  submittedTickets Ticket[]     @relation("TicketRequester")
+  assignedTickets  Ticket[]     @relation("TicketAssignee")
+  messages       TicketMessage[]
+  approvals      Approval[]     @relation("ApprovalReviewer")
+  notifications  Notification[]
+  auditLogs      AuditLog[]
+
+  @@index([organizationId])
+  @@index([departmentId])
+}
+
+model Ticket {
+  id                  String          @id @default(cuid())
+  organizationId      String
+  departmentId        String?
+  requesterId         String
+  assigneeId          String?
+  ticketNumber        String          @unique
+  title               String
+  description         String
+  category            String          @default("General HR")
+  intent              String?
+  status              TicketStatus    @default(OPEN)
+  priority            TicketPriority  @default(MEDIUM)
+  aiConfidence        Float?
+  aiSummary           String?
+  aiSuggestedReply    String?
+  isDuplicate         Boolean         @default(false)
+  duplicateOfId       String?
+  duplicateScore      Float?
+  issueClusterId      String?
+  estimatedMinutesSaved Int           @default(25)
+  resolvedAt          DateTime?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  organization        Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  department          Department?     @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  requester           User            @relation("TicketRequester", fields: [requesterId], references: [id])
+  assignee            User?           @relation("TicketAssignee", fields: [assigneeId], references: [id])
+  duplicateOf         Ticket?         @relation("TicketDuplicates", fields: [duplicateOfId], references: [id])
+  duplicates          Ticket[]        @relation("TicketDuplicates")
+  issueCluster        IssueCluster?   @relation(fields: [issueClusterId], references: [id], onDelete: SetNull)
+  messages            TicketMessage[]
+  embedding           TicketEmbedding?
+  approvals           Approval[]
+  aiExecutions        AIExecution[]
+
+  @@index([organizationId, status])
+  @@index([organizationId, category])
+  @@index([requesterId])
+  @@index([issueClusterId])
+}
+
+model TicketMessage {
+  id          String   @id @default(cuid())
+  ticketId    String
+  senderId    String?
+  senderRole  String   // EMPLOYEE | HR | AI_COPILOT | SYSTEM
+  content     String
+  isInternal  Boolean  @default(false)
+  citations   Json?
+  createdAt   DateTime @default(now())
+
+  ticket      Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  sender      User?    @relation(fields: [senderId], references: [id], onDelete: SetNull)
+
+  @@index([ticketId])
+}
+
+model TicketEmbedding {
+  id          String   @id @default(cuid())
+  ticketId    String   @unique
+  model       String
+  dimensions  Int
+  vector      Float[]
+  createdAt   DateTime @default(now())
+
+  ticket      Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+}
+
+model Policy {
+  id             String        @id @default(cuid())
+  organizationId String
+  title          String
+  category       String
+  version        String        @default("1.0")
+  summary        String?
+  content        String
+  isActive       Boolean       @default(true)
+  uploadedBy     String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  chunks         PolicyChunk[]
+
+  @@index([organizationId])
+}
+
+model PolicyChunk {
+  id         String   @id @default(cuid())
+  policyId   String
+  chunkIndex Int
+  content    String
+  tokenCount Int
+  embedding  Float[]
+  model      String   @default("text-embedding-004")
+  createdAt  DateTime @default(now())
+
+  policy     Policy   @relation(fields: [policyId], references: [id], onDelete: Cascade)
+
+  @@index([policyId])
+}
+
+model IssueCluster {
+  id               String       @id @default(cuid())
+  organizationId   String
+  title            String
+  category         String
+  severity         String       @default("HIGH") // LOW | MEDIUM | HIGH | CRITICAL
+  ticketCount      Int          @default(0)
+  trendDelta       Float        @default(0) // percentage spike e.g. +42.5
+  rootCause        String
+  preventiveAction String
+  evidenceSummary  String?
+  status           String       @default("ACTIVE") // ACTIVE | MONITORING | MITIGATED
+  detectedAt       DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  tickets          Ticket[]
+
+  @@index([organizationId])
+}
+
+model Approval {
+  id               String         @id @default(cuid())
+  ticketId         String
+  reviewerId       String?
+  proposedAction   String
+  proposedReply    String
+  policyReferences Json?
+  status           ApprovalStatus @default(PENDING)
+  reviewerNotes    String?
+  decidedAt        DateTime?
+  createdAt        DateTime       @default(now())
+
+  ticket           Ticket         @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  reviewer         User?          @relation("ApprovalReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+
+  @@index([ticketId, status])
+}
+
+model AIExecution {
+  id            String   @id @default(cuid())
+  ticketId      String?
+  workflowName  String
+  stepName      String
+  provider      String   // gemini | groq | demo
+  model         String
+  status        String   // SUCCESS | FALLBACK | ERROR
+  latencyMs     Int
+  inputSummary  String?
+  outputData    Json?
+  citations     Json?
+  createdAt     DateTime @default(now())
+
+  ticket        Ticket?  @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId])
+}
+
+model Notification {
+  id             String       @id @default(cuid())
+  organizationId String
+  userId         String?
+  title          String
+  message        String
+  type           String       @default("INFO") // INFO | ALERT | APPROVAL | AI_RADAR
+  isRead         Boolean      @default(false)
+  link           String?
+  createdAt      DateTime     @default(now())
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user           User?        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, userId, isRead])
+}
+
+model KnowledgeGap {
+  id             String       @id @default(cuid())
+  organizationId String
+  topic          String
+  sampleQuestion String
+  askCount       Int          @default(1)
+  avgConfidence  Float        @default(0.35)
+  status         String       @default("OPEN") // OPEN | POLICY_DRAFTED | RESOLVED
+  lastAskedAt    DateTime     @default(now())
+  createdAt      DateTime     @default(now())
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+}
+
+model AuditLog {
+  id             String       @id @default(cuid())
+  organizationId String
+  userId         String?
+  action         String
+  resource       String
+  resourceId     String?
+  details        Json?
+  ipAddress      String?
+  createdAt      DateTime     @default(now())
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user           User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+}
